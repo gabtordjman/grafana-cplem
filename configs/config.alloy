@@ -11,6 +11,11 @@ loki.write "endpoint" {
   }
 }
 
+// Copy the GELF host and set the job label inside the listener.
+// Alloy removes labels that start with "__" before a downstream receiver
+// sees the entry. Sending the raw entry to loki.relabel therefore drops
+// every message, because the label set becomes empty. Alloy 1.22 also does
+// not add job="loki.source.gelf.listen", which the dashboards select on.
 loki.relabel "gelf" {
   forward_to = [loki.write.endpoint.receiver]
 
@@ -18,10 +23,15 @@ loki.relabel "gelf" {
     source_labels = ["__gelf_message_host"]
     target_label  = "host"
   }
+
+  rule {
+    target_label = "job"
+    replacement  = "loki.source.gelf.listen"
+  }
 }
 
 loki.source.gelf "listen" {
   listen_address = "0.0.0.0:12201"
-
-  forward_to = [loki.relabel.gelf.receiver]
+  forward_to     = [loki.write.endpoint.receiver]
+  relabel_rules  = loki.relabel.gelf.rules
 }
